@@ -3,8 +3,7 @@ namespace TLDWorkshop.Core.Api;
 // The backend address is deliberately not a user setting, because the client installs whatever the backend serves into the game.
 public static class BackendDefaults
 {
-	// The development server, until the production address replaces it.
-	public const string DefaultUrl = "https://localhost:7034/";
+	public const string DefaultUrl = "https://tldworkshop.com/";
 
 	public const string UrlOverrideVariable = "TLD_WORKSHOP_URL";
 
