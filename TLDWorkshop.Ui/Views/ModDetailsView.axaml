@@ -32,11 +32,15 @@
                             <TextBlock Text="{Binding Mod.BadgeText}" FontSize="12" />
                         </Border>
                     </WrapPanel>
-                    <Button Classes="accent"
-                            Margin="0,4,0,0"
-                            Content="{Binding PrimaryText}"
-                            Command="{Binding PrimaryCommand}"
-                            IsVisible="{Binding ShowPrimary}" />
+                    <WrapPanel ItemSpacing="8" LineSpacing="4" Margin="0,4,0,0">
+                        <Button Classes="accent"
+                                Content="{Binding PrimaryText}"
+                                Command="{Binding PrimaryCommand}"
+                                IsVisible="{Binding ShowPrimary}" />
+                        <Button Content="Return to recommended release"
+                                Command="{Binding ReturnToRecommendedCommand}"
+                                IsVisible="{Binding Mod.CanReturnToRecommended}" />
+                    </WrapPanel>
                 </StackPanel>
                 <Button Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Top" Content="Close" Command="{Binding CloseCommand}" />
             </Grid>

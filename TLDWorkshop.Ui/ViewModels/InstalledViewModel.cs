@@ -187,6 +187,16 @@ public sealed partial class InstalledViewModel : ViewModelBase
 		}
 	}
 
+	private async Task ReturnToRecommendedAsync(InstalledModViewModel mod)
+	{
+		await _operations.RunAsync(
+			$"Returning {mod.Name} to the recommended release",
+			$"{mod.Name} returned to the recommended release",
+			(progress, cancellationToken) => _installer().UpdateAsync(mod.Slug, null, progress, cancellationToken));
+
+		await LoadAsync(refreshCatalog: false);
+	}
+
 	private async Task InstallWorkshopVersionAsync(InstalledModViewModel mod)
 	{
 		ManifestModDto listing = mod.Match!;
@@ -329,7 +339,7 @@ public sealed partial class InstalledViewModel : ViewModelBase
 
 				for (int index = 0; index < targets.Count; index++)
 				{
-					await installer.UpdateAsync(targets[index].Slug, new BatchProgress(progress, index + 1, targets.Count), cancellationToken);
+					await installer.UpdateAsync(targets[index].Slug, targets[index].UpdateVersion, new BatchProgress(progress, index + 1, targets.Count), cancellationToken);
 				}
 			});
 
@@ -341,7 +351,7 @@ public sealed partial class InstalledViewModel : ViewModelBase
 		await _operations.RunAsync(
 			$"Updating {mod.Name}",
 			$"{mod.Name} updated",
-			(progress, cancellationToken) => _installer().UpdateAsync(mod.Slug, progress, cancellationToken));
+			(progress, cancellationToken) => _installer().UpdateAsync(mod.Slug, mod.UpdateVersion, progress, cancellationToken));
 
 		await LoadAsync(refreshCatalog: false);
 	}
@@ -448,7 +458,7 @@ public sealed partial class InstalledViewModel : ViewModelBase
 				inventory.Local.TryGetValue(mod.Slug, out DetectedMod? local);
 				bool alreadyManaged = managedSlugs.Contains(local?.Listing?.Slug ?? string.Empty);
 
-				return new InstalledModViewModel(mod, listing, workshop is not null, _thumbnails, UpdateAsync, UninstallAsync, () => CanStart, local, alreadyManaged, InstallWorkshopVersionAsync, needed.Contains(local?.Listing?.Slug ?? mod.Slug));
+				return new InstalledModViewModel(mod, listing, workshop is not null, _thumbnails, UpdateAsync, UninstallAsync, () => CanStart, local, alreadyManaged, InstallWorkshopVersionAsync, needed.Contains(local?.Listing?.Slug ?? mod.Slug), ReturnToRecommendedAsync);
 			})
 			.OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
 			.ToList();

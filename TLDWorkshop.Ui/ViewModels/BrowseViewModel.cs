@@ -189,7 +189,8 @@ public sealed partial class BrowseViewModel : ViewModelBase
 			_thumbnails,
 			(version, versionText) => InstallAsync(mod, version, versionText),
 			() => CanStart,
-			CloseDetails);
+			CloseDetails,
+			() => InstallAsync(mod, null, mod.Listing.Version.Version, returning: true));
 
 		Details = details;
 
@@ -199,10 +200,14 @@ public sealed partial class BrowseViewModel : ViewModelBase
 		return Task.CompletedTask;
 	}
 
-	private async Task InstallAsync(BrowseModViewModel mod, string? version, string versionText)
+	// A null version means whatever the main button offers, or the recommended release when returning to it.
+	private async Task InstallAsync(BrowseModViewModel mod, string? version, string versionText, bool returning = false)
 	{
-		// An update keeps a mod that was only installed as a dependency marked as one.
-		bool update = version is null && mod.UpdateAvailable;
+		// An update keeps a mod that was only installed as a dependency marked as one, and so does returning to the recommended release.
+		ModUpdate? available = version is null && !returning ? mod.Update : null;
+		bool update = available is not null || returning;
+		string? target = available is null ? version : available.Version;
+		versionText = available?.VersionText ?? versionText;
 
 		await _operations.RunAsync(
 			$"{(update ? "Updating" : "Installing")} {mod.Name}",
@@ -216,11 +221,11 @@ public sealed partial class BrowseViewModel : ViewModelBase
 
 				if (update)
 				{
-					await _installer().UpdateAsync(mod.Listing.Slug, progress, cancellationToken);
+					await _installer().UpdateAsync(mod.Listing.Slug, target, progress, cancellationToken);
 				}
 				else
 				{
-					await _installer().InstallAsync(mod.Listing.Slug, version, progress, cancellationToken);
+					await _installer().InstallAsync(mod.Listing.Slug, target, progress, cancellationToken);
 				}
 			});
 	}

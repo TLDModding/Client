@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Core": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "TLD_WORKSHOP_URL": "https://localhost7034/"
+      }
+    }
+  }
+}

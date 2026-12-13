@@ -18,4 +18,7 @@ public sealed record ManifestModDto
 
 	// Slugs only, the manifest does not carry dependency names.
 	public required IReadOnlyList<string> Dependencies { get; init; }
+
+	// Approved betas, newest first. Not required, so a listing from a server that does not send them still loads.
+	public IReadOnlyList<BetaVersionDto> Betas { get; init; } = [];
 }

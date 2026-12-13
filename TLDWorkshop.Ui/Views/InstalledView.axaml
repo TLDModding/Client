@@ -101,6 +101,9 @@
                                                 Content="Update"
                                                 Command="{Binding UpdateCommand}"
                                                 IsVisible="{Binding UpdateAvailable}" />
+                                        <Button Content="Return to recommended release"
+                                                Command="{Binding ReturnToRecommendedCommand}"
+                                                IsVisible="{Binding CanReturnToRecommended}" />
                                         <Button Content="Install workshop version"
                                                 Command="{Binding InstallWorkshopVersionCommand}"
                                                 IsVisible="{Binding CanInstallWorkshopVersion}" />

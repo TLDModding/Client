@@ -18,6 +18,7 @@ public interface IModInstaller
 	// Throws what InstallAsync throws.
 	Task<InstallResult> UpdateAsync(
 		string slug,
+		string? version = null,
 		IProgress<OperationProgress>? progress = null,
 		CancellationToken cancellationToken = default);
 

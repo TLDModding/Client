@@ -41,10 +41,11 @@ public sealed class ModInstaller : IModInstaller
 
 	public Task<InstallResult> UpdateAsync(
 		string slug,
+		string? version = null,
 		IProgress<OperationProgress>? progress = null,
 		CancellationToken cancellationToken = default)
 	{
-		return InstallCoreAsync(slug, null, keepDependencyFlag: true, progress, cancellationToken);
+		return InstallCoreAsync(slug, version, keepDependencyFlag: true, progress, cancellationToken);
 	}
 
 	public async Task<bool> AdoptAsync(ManifestModDto listing, string fileName, CancellationToken cancellationToken = default)

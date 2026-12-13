@@ -1,6 +1,7 @@
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using TLDWorkshop.Core.Install;
 using TLDWorkshop.Core.Models;
 using TLDWorkshop.Ui.Services;
 
@@ -58,7 +59,7 @@ public sealed partial class BrowseModViewModel : ObservableObject
 
 	// The version this client installed, or null if it did not install the mod.
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(IsInstalled), nameof(CanInstall), nameof(BadgeText), nameof(UpdateAvailable))]
+	[NotifyPropertyChangedFor(nameof(IsInstalled), nameof(CanInstall), nameof(BadgeText), nameof(UpdateAvailable), nameof(UpdateText), nameof(CanReturnToRecommended))]
 	public partial string? InstalledVersion { get; set; }
 
 	// A copy is in the Mods folder that this client did not install.
@@ -72,10 +73,14 @@ public sealed partial class BrowseModViewModel : ObservableObject
 
 	public string BadgeText => InstalledVersion is not null ? "Installed" : "In your Mods folder";
 
-	// The same rule as the Installed screen: any difference from the workshop's current version counts.
-	public bool UpdateAvailable => InstalledVersion is not null && !string.Equals(Listing.Version.Version, InstalledVersion, StringComparison.OrdinalIgnoreCase);
+	// The same rule as the Installed screen.
+	public ModUpdate? Update => InstalledVersion is null ? null : ModUpdates.Find(InstalledVersion, Listing);
 
-	public string UpdateText => $"Update to {Listing.Version.Version}";
+	public bool UpdateAvailable => Update is not null;
+
+	public bool CanReturnToRecommended => InstalledVersion is not null && ModUpdates.CanReturnToRecommended(InstalledVersion, Listing);
+
+	public string UpdateText => Update is ModUpdate update ? $"Update to {update.VersionText}" : string.Empty;
 
 	public IAsyncRelayCommand OpenCommand { get; }
 

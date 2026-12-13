@@ -23,7 +23,8 @@ public sealed partial class ModDetailsViewModel : ViewModelBase
 		ThumbnailLoader thumbnails,
 		Func<string?, string, Task> install,
 		Func<bool> canStart,
-		Action close)
+		Action close,
+		Func<Task> returnToRecommended)
 	{
 		Mod = mod;
 		Dependencies = dependencies;
@@ -43,6 +44,7 @@ public sealed partial class ModDetailsViewModel : ViewModelBase
 		}
 
 		PrimaryCommand = new AsyncRelayCommand(() => _install(null, mod.Listing.Version.Version), canStart);
+		ReturnToRecommendedCommand = new AsyncRelayCommand(returnToRecommended, canStart);
 		Mod.PropertyChanged += OnModChanged;
 	}
 
@@ -80,6 +82,8 @@ public sealed partial class ModDetailsViewModel : ViewModelBase
 	public string PrimaryText => Mod.UpdateAvailable ? Mod.UpdateText : Mod.IsFound ? "Install workshop version" : "Install";
 
 	public IAsyncRelayCommand PrimaryCommand { get; }
+
+	public IAsyncRelayCommand ReturnToRecommendedCommand { get; }
 
 	[RelayCommand]
 	private void Close() => _close();
@@ -123,6 +127,7 @@ public sealed partial class ModDetailsViewModel : ViewModelBase
 	public void NotifyCanExecuteChanged()
 	{
 		PrimaryCommand.NotifyCanExecuteChanged();
+		ReturnToRecommendedCommand.NotifyCanExecuteChanged();
 
 		foreach (ModVersionViewModel version in Versions)
 		{

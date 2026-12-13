@@ -22,7 +22,8 @@ public sealed partial class InstalledModViewModel : ObservableObject
 		DetectedMod? local = null,
 		bool alreadyManaged = false,
 		Func<InstalledModViewModel, Task>? installWorkshopVersion = null,
-		bool isNeeded = false)
+		bool isNeeded = false,
+		Func<InstalledModViewModel, Task>? returnToRecommended = null)
 	{
 		Slug = mod.Slug;
 		Version = mod.Version;
@@ -49,9 +50,11 @@ public sealed partial class InstalledModViewModel : ObservableObject
 			CanInstallWorkshopVersion = DiffersFromWorkshop && !alreadyManaged;
 		}
 
-		// Any difference counts, so a mod installed at an older version on purpose is offered the workshop's current one too.
-		UpdateAvailable = listing is not null && !string.Equals(listing.Version.Version, mod.Version, StringComparison.OrdinalIgnoreCase);
-		UpdateText = UpdateAvailable ? $"Update to {listing!.Version.Version}" : string.Empty;
+		ModUpdate? available = listing is null ? null : ModUpdates.Find(mod.Version, listing);
+		UpdateAvailable = available is not null;
+		UpdateVersion = available?.Version;
+		UpdateText = available is null ? string.Empty : $"Update to {available.VersionText}";
+		CanReturnToRecommended = listing is not null && ModUpdates.CanReturnToRecommended(mod.Version, listing);
 
 		// The version of a local mod is only known when the loader has reported one.
 		List<string> parts = Version.Length == 0 ? [] : [$"Version {Version}"];
@@ -81,6 +84,7 @@ public sealed partial class InstalledModViewModel : ObservableObject
 		UpdateCommand = new AsyncRelayCommand(() => update(this), canStart);
 		UninstallCommand = new AsyncRelayCommand(() => uninstall(this), canStart);
 		InstallWorkshopVersionCommand = new AsyncRelayCommand(() => installWorkshopVersion?.Invoke(this) ?? Task.CompletedTask, canStart);
+		ReturnToRecommendedCommand = new AsyncRelayCommand(() => returnToRecommended?.Invoke(this) ?? Task.CompletedTask, canStart);
 	}
 
 	// Null until it has loaded, and for good if the mod has none or it could not be fetched.
@@ -103,6 +107,13 @@ public sealed partial class InstalledModViewModel : ObservableObject
 	public bool UpdateAvailable { get; }
 
 	public string UpdateText { get; }
+
+	// Null when the update is the recommended release.
+	public string? UpdateVersion { get; }
+
+	public bool CanReturnToRecommended { get; }
+
+	public IAsyncRelayCommand ReturnToRecommendedCommand { get; }
 
 	public bool NotInWorkshop { get; }
 
@@ -143,5 +154,6 @@ public sealed partial class InstalledModViewModel : ObservableObject
 		UpdateCommand.NotifyCanExecuteChanged();
 		UninstallCommand.NotifyCanExecuteChanged();
 		InstallWorkshopVersionCommand.NotifyCanExecuteChanged();
+		ReturnToRecommendedCommand.NotifyCanExecuteChanged();
 	}
 }
