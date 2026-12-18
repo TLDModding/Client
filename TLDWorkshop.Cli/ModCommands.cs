@@ -25,12 +25,14 @@ internal static class ModCommands
 		Argument<string?> version = new("version") { Description = "A specific version. The current version is used when this is left out.", Arity = ArgumentArity.ZeroOrOne };
 		Option<bool> yes = CliOptions.Yes();
 		Option<bool> overwrite = CliOptions.Overwrite();
+		Option<bool> update = new("--update") { Description = "Update the mod, keeping whether it was installed only as a dependency. The mod loader uses this, because an update is not the user asking for the mod." };
 
 		Command command = new("install", "Installs a mod, and any dependencies it needs.");
 		command.Arguments.Add(slug);
 		command.Arguments.Add(version);
 		command.Options.Add(yes);
 		command.Options.Add(overwrite);
+		command.Options.Add(update);
 
 		command.SetAction((parseResult, cancellationToken) => CliRunner.RunAsync(
 			new PromptPolicy { AssumeYes = parseResult.GetValue(yes), Overwrite = parseResult.GetValue(overwrite) },
@@ -40,7 +42,9 @@ internal static class ModCommands
 				await Inventory.LoadAsync(services, cancellationToken);
 
 				IModInstaller installer = services.GetRequiredService<IModInstaller>();
-				InstallResult result = await installer.InstallAsync(parseResult.GetValue(slug)!, parseResult.GetValue(version), new ConsoleProgress(), cancellationToken);
+				InstallResult result = parseResult.GetValue(update)
+						? await installer.UpdateAsync(parseResult.GetValue(slug)!, parseResult.GetValue(version), new ConsoleProgress(), cancellationToken)
+						: await installer.InstallAsync(parseResult.GetValue(slug)!, parseResult.GetValue(version), new ConsoleProgress(), cancellationToken);
 
 				foreach (InstalledMod dependency in result.Dependencies)
 				{
