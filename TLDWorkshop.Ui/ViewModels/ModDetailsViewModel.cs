@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -89,11 +89,11 @@ public sealed partial class ModDetailsViewModel : ViewModelBase
 	private void Close() => _close();
 
 	// Never throws, because nothing is there to catch.
-	public async Task LoadVersionsAsync(IWorkshopApiClient api)
+	public async Task LoadVersionsAsync(IWorkshopApiClient api, string? target = null)
 	{
 		try
 		{
-			ModVersionsDto? result = await api.GetModVersionsAsync(Mod.Listing.Slug, _closed.Token);
+			ModVersionsDto? result = await api.GetModVersionsAsync(Mod.Listing.Slug, target, _closed.Token);
 
 			if (result is null || result.Versions.Count == 0)
 			{

@@ -1,3 +1,4 @@
+using TLDWorkshop.Core.Game;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TLDWorkshop.Core.Api;
@@ -193,7 +194,7 @@ public sealed partial class GameViewModel : ViewModelBase
 	{
 		_loaderInstalled = status.LoaderInstalled;
 		GameFolder = status.Game?.InstallDirectory ?? "Not found";
-		Branch = status.Game?.Branch.ToString() ?? "Unknown";
+		Branch = status.Game?.Branch.DisplayName() ?? "Unknown";
 		LoaderText = status.LoaderInstalled ? "Installed" : "Not installed";
 
 		Problems = status.LoaderProblems
@@ -242,7 +243,7 @@ public sealed partial class GameViewModel : ViewModelBase
 			SetupState.NotSetUp => ("Not installed", "The mod loader is not installed in the game yet.", false, true, false),
 			SetupState.NeedsRepatch => ("Needs patching", "The game was updated and needs patching again.", false, true, false),
 			SetupState.LoaderIncomplete => ("Loader damaged", "Some mod loader files are missing or have been changed, so the game may not start.", false, true, false),
-			SetupState.UnsupportedBranch => ("Unsupported branch", "Only the stable branch is supported. Switch to stable in Steam, then check again.", false, false, true),
+			SetupState.UnsupportedBranch => ("Unsupported branch", "Only the Unity stable branch is supported. Switch to stable in Steam, then check again.", false, false, true),
 			SetupState.IncompatibleGame => ("Incompatible game", "The game has probably been updated, and this client needs an update too.", false, false, true),
 			_ => ("Game not found", "Could not find The Long Drive in any Steam library.", false, false, true),
 		};

@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TLDWorkshop.Ui.ViewModels"
              x:Class="TLDWorkshop.Ui.Views.InstalledView"
@@ -75,6 +75,9 @@
                                     <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                         <WrapPanel ItemSpacing="8" LineSpacing="4">
                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <Border Classes="pill bad" IsVisible="{Binding IsOtherTarget}">
+                                                <TextBlock Text="{Binding OtherTargetText}" FontSize="12" />
+                                            </Border>
                                             <Border Classes="pill neutral" IsVisible="{Binding IsDependency}">
                                                 <TextBlock Text="Dependency" FontSize="12" />
                                             </Border>

@@ -1,4 +1,4 @@
-using Avalonia.Media.Imaging;
+﻿using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TLDWorkshop.Core.Discovery;
@@ -23,8 +23,17 @@ public sealed partial class InstalledModViewModel : ObservableObject
 		bool alreadyManaged = false,
 		Func<InstalledModViewModel, Task>? installWorkshopVersion = null,
 		bool isNeeded = false,
-		Func<InstalledModViewModel, Task>? returnToRecommended = null)
+		Func<InstalledModViewModel, Task>? returnToRecommended = null,
+		string? otherTarget = null)
 	{
+		// What the workshop lists is for this game's version, so it says nothing about a mod installed for another one.
+		OtherTarget = otherTarget;
+
+		if (otherTarget is not null)
+		{
+			listing = null;
+		}
+
 		Slug = mod.Slug;
 		Version = mod.Version;
 		IsDependency = mod.IsDependency || isNeeded;
@@ -38,7 +47,7 @@ public sealed partial class InstalledModViewModel : ObservableObject
 		// Without the workshop's listing the saved name is used, and there is nothing to compare the version with.
 		// The slug only shows for a mod that has no saved name and has never been seen in the workshop since names were saved.
 		Name = listing?.Name ?? Match?.Name ?? mod.Name ?? mod.Slug;
-		NotInWorkshop = IsLocal ? Match is null : workshopKnown && listing is null;
+		NotInWorkshop = IsLocal ? Match is null : workshopKnown && listing is null && otherTarget is null;
 		IsRemoved = NotInWorkshop && !IsLocal;
 
 		if (Match is not null)
@@ -92,6 +101,13 @@ public sealed partial class InstalledModViewModel : ObservableObject
 	public partial Bitmap? Thumbnail { get; set; }
 
 	public string Slug { get; }
+
+	// The game version it was installed for, when that is not the one installed now. Null otherwise.
+	public string? OtherTarget { get; }
+
+	public bool IsOtherTarget => OtherTarget is not null;
+
+	public string OtherTargetText => $"Installed for {OtherTarget}";
 
 	public string Name { get; }
 

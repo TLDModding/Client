@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using TLDWorkshop.Core.Api;
 using TLDWorkshop.Core.Discovery;
 using TLDWorkshop.Core.Game;
@@ -13,9 +13,11 @@ public sealed class ModInstaller : IModInstaller
 	private readonly IUserPrompter _prompter;
 	private readonly string _modsFolder;
 	private readonly IGameProcess? _game;
+	private readonly ITargetProvider? _targets;
 
-	public ModInstaller(IWorkshopApiClient api, IInstallStore store, IUserPrompter prompter, string modsFolder, IGameProcess? game = null)
+	public ModInstaller(IWorkshopApiClient api, IInstallStore store, IUserPrompter prompter, string modsFolder, IGameProcess? game = null, ITargetProvider? targets = null)
 	{
+		_targets = targets;
 		// Left out by the loader installer, because setup has already checked by the time it gets there.
 		_game = game;
 		_api = api;
@@ -341,6 +343,7 @@ public sealed class ModInstaller : IModInstaller
 				PackageType = file.PackageType,
 				InstalledAt = DateTimeOffset.UtcNow,
 				IsDependency = isDependency,
+				Target = _targets?.Current,
 			};
 
 			await CommitAsync(record, staged, dependencySlugs, workFolder, cancellationToken);
@@ -568,7 +571,7 @@ public sealed class ModInstaller : IModInstaller
 			return matches;
 		}
 
-		ManifestDto manifest = await _api.GetManifestAsync(cancellationToken);
+		ManifestDto manifest = await _api.GetManifestAsync(cancellationToken: cancellationToken);
 		ModsFolderScanner scanner = new(_store);
 
 		foreach ((string slug, List<string> dlls) in local)
@@ -591,7 +594,7 @@ public sealed class ModInstaller : IModInstaller
 			return details.Version;
 		}
 
-		ModVersionsDto? versions = await _api.GetModVersionsAsync(details.Slug, cancellationToken);
+		ModVersionsDto? versions = await _api.GetModVersionsAsync(details.Slug, cancellationToken: cancellationToken);
 		VersionDto? match = versions?.Versions.FirstOrDefault(v => string.Equals(v.Version, version, StringComparison.OrdinalIgnoreCase));
 
 		return match ?? throw new ModNotFoundException(details.Slug, version);

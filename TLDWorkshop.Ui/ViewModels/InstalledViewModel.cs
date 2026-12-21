@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TLDWorkshop.Core.Api;
@@ -26,13 +26,15 @@ public sealed partial class InstalledViewModel : ViewModelBase
 	private readonly ISetupService _setup;
 	private readonly IUserPrompter _prompter;
 	private readonly ISettingsService _settings;
+	private readonly ITargetProvider _targets;
 
 	// Everything that was loaded. Mods is the part of it that passes the filter.
 	private IReadOnlyList<InstalledModViewModel> _allMods = Array.Empty<InstalledModViewModel>();
 
 	// The installer needs the game to be found, so it is only asked for when an action needs it, and the list itself never does.
-	public InstalledViewModel(IModCatalog catalog, Func<IModInstaller> installer, OperationRunner operations, DialogHostViewModel dialogs, ModsFolderLocator modsFolder, IModInventory inventory, ThumbnailLoader thumbnails, ISetupService setup, IUserPrompter prompter, ISettingsService settings)
+	public InstalledViewModel(IModCatalog catalog, Func<IModInstaller> installer, OperationRunner operations, DialogHostViewModel dialogs, ModsFolderLocator modsFolder, IModInventory inventory, ThumbnailLoader thumbnails, ISetupService setup, IUserPrompter prompter, ISettingsService settings, ITargetProvider targets)
 	{
+		_targets = targets;
 		_catalog = catalog;
 		_installer = installer;
 		_operations = operations;
@@ -440,6 +442,15 @@ public sealed partial class InstalledViewModel : ViewModelBase
 			notices.Add("Could not read the mods folder, so mods added to it some other way may be missing.");
 		}
 
+		int otherTarget = inventory.Installed.Count(mod => !mod.IsFor(_targets.Current));
+
+		if (otherTarget > 0)
+		{
+			notices.Add(otherTarget == 1
+				? "1 installed mod was installed for a different game version than the one you have now, so it may not work and will not be offered updates."
+				: $"{otherTarget} installed mods were installed for a different game version than the one you have now, so they may not work and will not be offered updates.");
+		}
+
 		IReadOnlyList<InstalledMod> installed = inventory.Installed;
 		HashSet<string> managedSlugs = new(installed.Select(mod => mod.Slug), StringComparer.OrdinalIgnoreCase);
 
@@ -448,6 +459,8 @@ public sealed partial class InstalledViewModel : ViewModelBase
 		HashSet<string> needed = new(
 			installed.SelectMany(mod => (inventory.Local.GetValueOrDefault(mod.Slug)?.Listing ?? workshop?.GetValueOrDefault(mod.Slug))?.Dependencies ?? []),
 			StringComparer.OrdinalIgnoreCase);
+
+		string target = _targets.Current;
 
 		List<InstalledModViewModel> rows = installed
 			.Select(mod =>
@@ -458,7 +471,7 @@ public sealed partial class InstalledViewModel : ViewModelBase
 				inventory.Local.TryGetValue(mod.Slug, out DetectedMod? local);
 				bool alreadyManaged = managedSlugs.Contains(local?.Listing?.Slug ?? string.Empty);
 
-				return new InstalledModViewModel(mod, listing, workshop is not null, _thumbnails, UpdateAsync, UninstallAsync, () => CanStart, local, alreadyManaged, InstallWorkshopVersionAsync, needed.Contains(local?.Listing?.Slug ?? mod.Slug), ReturnToRecommendedAsync);
+				return new InstalledModViewModel(mod, listing, workshop is not null, _thumbnails, UpdateAsync, UninstallAsync, () => CanStart, local, alreadyManaged, InstallWorkshopVersionAsync, needed.Contains(local?.Listing?.Slug ?? mod.Slug), ReturnToRecommendedAsync, mod.IsFor(target) ? null : mod.Target);
 			})
 			.OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
 			.ToList();

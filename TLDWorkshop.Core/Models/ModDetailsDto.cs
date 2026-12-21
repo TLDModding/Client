@@ -1,4 +1,4 @@
-namespace TLDWorkshop.Core.Models;
+﻿namespace TLDWorkshop.Core.Models;
 
 public sealed record ModDetailsDto
 {
@@ -19,4 +19,9 @@ public sealed record ModDetailsDto
 	public required IReadOnlyList<DependencyDto> Dependencies { get; init; }
 
 	public required int VersionCount { get; init; }
+
+	// The game version this is for, and every one the mod is available on. Not required, so a server from before targets still loads.
+	public string? Target { get; init; }
+
+	public IReadOnlyList<string> Targets { get; init; } = [];
 }

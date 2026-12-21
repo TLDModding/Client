@@ -1,16 +1,20 @@
-using TLDWorkshop.Core.Models;
+﻿using TLDWorkshop.Core.Models;
 
 namespace TLDWorkshop.Core.Api;
 
 public interface IWorkshopApiClient
 {
-	Task<ManifestDto> GetManifestAsync(CancellationToken cancellationToken = default);
+	// A null target means the one this game is for. Another key is for looking at a different game version's mods, never for installing them.
+	Task<ManifestDto> GetManifestAsync(string? target = null, CancellationToken cancellationToken = default);
+
+	// The game versions the workshop has mods for.
+	Task<IReadOnlyList<TargetDto>> GetTargetsAsync(CancellationToken cancellationToken = default);
 
 	// Returns null when the slug does not exist.
 	Task<ModDetailsDto?> GetModAsync(string slug, CancellationToken cancellationToken = default);
 
 	// Returns null when the slug does not exist.
-	Task<ModVersionsDto?> GetModVersionsAsync(string slug, CancellationToken cancellationToken = default);
+	Task<ModVersionsDto?> GetModVersionsAsync(string slug, string? target = null, CancellationToken cancellationToken = default);
 
 	// Returns null when the active loader release ships no files for this root.
 	Task<LoaderPackageInfo?> GetLoaderPackageInfoAsync(LoaderRoot root, CancellationToken cancellationToken = default);

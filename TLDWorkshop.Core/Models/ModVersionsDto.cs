@@ -1,4 +1,4 @@
-namespace TLDWorkshop.Core.Models;
+﻿namespace TLDWorkshop.Core.Models;
 
 public sealed record ModVersionsDto
 {
@@ -7,4 +7,6 @@ public sealed record ModVersionsDto
 	public required string RecommendedVersion { get; init; }
 
 	public required IReadOnlyList<VersionDto> Versions { get; init; }
+
+	public string? Target { get; init; }
 }

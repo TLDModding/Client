@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using TLDWorkshop.Core.Api;
 using TLDWorkshop.Core.Catalog;
 using TLDWorkshop.Core.Discovery;
@@ -19,9 +19,14 @@ public static class ServiceCollectionExtensions
 		services.AddSingleton(paths);
 		services.AddSingleton<IUpdateService, UpdateService>();
 		services.AddSingleton(_ => new HttpClient { BaseAddress = backendUrl });
-		services.AddSingleton<IWorkshopApiClient>(provider => new WorkshopApiClient(provider.GetRequiredService<HttpClient>()));
+		services.AddSingleton<ITargetProvider>(provider => new GameTargetProvider(provider.GetRequiredService<IGameLocator>()));
+		services.AddSingleton<IWorkshopApiClient>(provider => new WorkshopApiClient(
+			provider.GetRequiredService<HttpClient>(),
+			provider.GetRequiredService<ITargetProvider>()));
 
-		services.AddSingleton<IModCatalog>(provider => new ModCatalog(provider.GetRequiredService<IWorkshopApiClient>()));
+		services.AddSingleton<IModCatalog>(provider => new ModCatalog(
+			provider.GetRequiredService<IWorkshopApiClient>(),
+			provider.GetRequiredService<ITargetProvider>()));
 		services.AddSingleton<IThumbnailCache>(provider => new ThumbnailCache(provider.GetRequiredService<IWorkshopApiClient>(), paths));
 
 		services.AddSingleton<IInstallStore>(_ =>
@@ -53,7 +58,8 @@ public static class ServiceCollectionExtensions
 			provider.GetRequiredService<IInstallStore>(),
 			provider.GetRequiredService<IUserPrompter>(),
 			RequireModsFolder(paths, provider.GetRequiredService<IGameLocator>().Locate()?.InstallDirectory),
-			provider.GetRequiredService<IGameProcess>()));
+			provider.GetRequiredService<IGameProcess>(),
+			provider.GetRequiredService<ITargetProvider>()));
 
 		services.AddSingleton<ISetupService>(provider =>
 		{

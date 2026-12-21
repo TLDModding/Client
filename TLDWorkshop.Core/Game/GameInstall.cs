@@ -1,4 +1,4 @@
-namespace TLDWorkshop.Core.Game;
+﻿namespace TLDWorkshop.Core.Game;
 
 public sealed class GameInstall
 {
@@ -11,6 +11,10 @@ public sealed class GameInstall
 	public GameBranch Branch { get; init; }
 
 	public string? BuildId { get; init; }
+
+	// The workshop target to ask for mods and loaders. The one place to teach the client about the Godot
+	// game, once its install can be told apart (its files, or its Steam branch name).
+	public string TargetKey => GameTargets.UnityStable;
 
 	public string ManagedDirectory => Path.Combine(InstallDirectory, DataFolderName, ManagedFolderName);
 

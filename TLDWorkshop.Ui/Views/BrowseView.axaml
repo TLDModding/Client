@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TLDWorkshop.Ui.ViewModels"
              x:Class="TLDWorkshop.Ui.Views.BrowseView"
@@ -49,6 +49,13 @@
                 <TextBlock Classes="subtle" Text="{Binding Summary}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ComboBox MinWidth="190"
+                          VerticalAlignment="Stretch"
+                          ToolTip.Tip="Game version"
+                          AutomationProperties.Name="Game version"
+                          IsVisible="{Binding HasTargets}"
+                          ItemsSource="{Binding Targets}"
+                          SelectedItem="{Binding SelectedTarget}" />
                 <ComboBox MinWidth="170"
                           VerticalAlignment="Stretch"
                           ToolTip.Tip="Sort by"

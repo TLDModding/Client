@@ -89,7 +89,7 @@ public sealed class InstallLinkHandler : IInstallLinkHandler
 			return details.Version.Version;
 		}
 
-		ModVersionsDto? versions = await _api.GetModVersionsAsync(details.Slug, cancellationToken);
+		ModVersionsDto? versions = await _api.GetModVersionsAsync(details.Slug, cancellationToken: cancellationToken);
 		VersionDto? match = versions?.Versions.FirstOrDefault(v => string.Equals(v.Version, requested, StringComparison.OrdinalIgnoreCase));
 
 		return match?.Version ?? throw new ModNotFoundException(details.Slug, requested);

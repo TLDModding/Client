@@ -1,4 +1,4 @@
-using Avalonia.Media.Imaging;
+﻿using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TLDWorkshop.Core.Install;
@@ -67,9 +67,14 @@ public sealed partial class BrowseModViewModel : ObservableObject
 	[NotifyPropertyChangedFor(nameof(IsInstalled), nameof(CanInstall), nameof(BadgeText))]
 	public partial bool IsFound { get; set; }
 
+	// The mod is for a different game version than the one installed, so it can be looked at but not installed.
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(CanInstall))]
+	public partial bool ViewOnly { get; set; }
+
 	public bool IsInstalled => InstalledVersion is not null || IsFound;
 
-	public bool CanInstall => !IsInstalled;
+	public bool CanInstall => !IsInstalled && !ViewOnly;
 
 	public string BadgeText => InstalledVersion is not null ? "Installed" : "In your Mods folder";
 

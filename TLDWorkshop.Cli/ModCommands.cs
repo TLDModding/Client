@@ -96,7 +96,7 @@ internal static class ModCommands
 			cancellationToken,
 			async services =>
 			{
-				ManifestDto manifest = await services.GetRequiredService<IWorkshopApiClient>().GetManifestAsync(cancellationToken);
+				ManifestDto manifest = await services.GetRequiredService<IWorkshopApiClient>().GetManifestAsync(cancellationToken: cancellationToken);
 
 				if (parseResult.GetValue(json))
 				{
@@ -258,7 +258,7 @@ internal static class ModCommands
 			async services =>
 			{
 				string target = parseResult.GetValue(slug)!;
-				ModVersionsDto versions = await services.GetRequiredService<IWorkshopApiClient>().GetModVersionsAsync(target, cancellationToken)
+				ModVersionsDto versions = await services.GetRequiredService<IWorkshopApiClient>().GetModVersionsAsync(target, cancellationToken: cancellationToken)
 					?? throw new ModNotFoundException(target, null);
 
 				if (parseResult.GetValue(json))

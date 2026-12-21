@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Microsoft.Data.Sqlite;
 using TLDWorkshop.Core.Game;
 using TLDWorkshop.Core.Models;
@@ -7,7 +7,7 @@ namespace TLDWorkshop.Core.Install;
 
 public sealed class SqliteInstallStore : IInstallStore
 {
-	private const int SchemaVersion = 4;
+	private const int SchemaVersion = 5;
 
 	private readonly string _connectionString;
 
@@ -27,7 +27,7 @@ public sealed class SqliteInstallStore : IInstallStore
 	{
 		using SqliteConnection connection = Open();
 		using SqliteCommand command = connection.CreateCommand();
-		command.CommandText = "SELECT slug, version, package_type, installed_at, is_dependency, name, thumbnail_url, thumbnail_sha256 FROM installed_mods ORDER BY slug;";
+		command.CommandText = "SELECT slug, version, package_type, installed_at, is_dependency, name, thumbnail_url, thumbnail_sha256, target FROM installed_mods ORDER BY slug;";
 
 		return ReadMods(command);
 	}
@@ -36,7 +36,7 @@ public sealed class SqliteInstallStore : IInstallStore
 	{
 		using SqliteConnection connection = Open();
 		using SqliteCommand command = connection.CreateCommand();
-		command.CommandText = "SELECT slug, version, package_type, installed_at, is_dependency, name, thumbnail_url, thumbnail_sha256 FROM installed_mods WHERE slug = $slug;";
+		command.CommandText = "SELECT slug, version, package_type, installed_at, is_dependency, name, thumbnail_url, thumbnail_sha256, target FROM installed_mods WHERE slug = $slug;";
 		command.Parameters.AddWithValue("$slug", slug);
 
 		return ReadMods(command).FirstOrDefault();
@@ -92,8 +92,8 @@ public sealed class SqliteInstallStore : IInstallStore
 		{
 			upsert.Transaction = transaction;
 			upsert.CommandText = """
-				INSERT INTO installed_mods (slug, version, package_type, installed_at, is_dependency, name, thumbnail_url, thumbnail_sha256)
-				VALUES ($slug, $version, $packageType, $installedAt, $isDependency, $name, $thumbnailUrl, $thumbnailSha256)
+				INSERT INTO installed_mods (slug, version, package_type, installed_at, is_dependency, name, thumbnail_url, thumbnail_sha256, target)
+				VALUES ($slug, $version, $packageType, $installedAt, $isDependency, $name, $thumbnailUrl, $thumbnailSha256, $target)
 				ON CONFLICT(slug) DO UPDATE SET
 					version = excluded.version,
 					package_type = excluded.package_type,
@@ -101,7 +101,8 @@ public sealed class SqliteInstallStore : IInstallStore
 					is_dependency = excluded.is_dependency,
 					name = excluded.name,
 					thumbnail_url = excluded.thumbnail_url,
-					thumbnail_sha256 = excluded.thumbnail_sha256;
+					thumbnail_sha256 = excluded.thumbnail_sha256,
+					target = excluded.target;
 				""";
 			upsert.Parameters.AddWithValue("$slug", mod.Slug);
 			upsert.Parameters.AddWithValue("$version", mod.Version);
@@ -109,6 +110,7 @@ public sealed class SqliteInstallStore : IInstallStore
 			upsert.Parameters.AddWithValue("$installedAt", mod.InstalledAt.ToString("O", CultureInfo.InvariantCulture));
 			upsert.Parameters.AddWithValue("$isDependency", mod.IsDependency ? 1 : 0);
 			upsert.Parameters.AddWithValue("$name", (object?)mod.Name ?? DBNull.Value);
+			upsert.Parameters.AddWithValue("$target", (object?)mod.Target ?? DBNull.Value);
 			AddThumbnail(upsert, mod.Thumbnail);
 			upsert.ExecuteNonQuery();
 		}
@@ -248,6 +250,7 @@ public sealed class SqliteInstallStore : IInstallStore
 				IsDependency = reader.GetInt64(4) != 0,
 				Name = reader.IsDBNull(5) ? null : reader.GetString(5),
 				Thumbnail = reader.IsDBNull(6) || reader.IsDBNull(7) ? null : new ThumbnailDto { Url = reader.GetString(6), Sha256 = reader.GetString(7) },
+				Target = reader.IsDBNull(8) ? null : reader.GetString(8),
 			});
 		}
 
@@ -359,6 +362,12 @@ public sealed class SqliteInstallStore : IInstallStore
 			Execute(connection, transaction, "ALTER TABLE installed_mods ADD COLUMN name TEXT;");
 			Execute(connection, transaction, "ALTER TABLE installed_mods ADD COLUMN thumbnail_url TEXT;");
 			Execute(connection, transaction, "ALTER TABLE installed_mods ADD COLUMN thumbnail_sha256 TEXT;");
+		}
+
+		if (currentVersion < 5)
+		{
+			// Null for mods installed before there was more than one game version, which were all for Unity stable.
+			Execute(connection, transaction, "ALTER TABLE installed_mods ADD COLUMN target TEXT;");
 		}
 
 		Execute(connection, transaction, $"PRAGMA user_version = {SchemaVersion};");

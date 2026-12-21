@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TLDWorkshop.Core.Api;
 using TLDWorkshop.Core.Catalog;
@@ -22,12 +22,17 @@ public sealed partial class BrowseViewModel : ViewModelBase
 	private readonly ThumbnailLoader _thumbnails;
 	private readonly ISetupService _setup;
 	private readonly IUserPrompter _prompter;
+	private readonly ITargetProvider _targets;
+
+	// Held while the choices are replaced, because that clears the dropdown's selection and must not count as the user choosing.
+	private bool _settingTargets;
 
 	private IReadOnlyList<ManifestModDto>? _listings;
 	private Dictionary<string, BrowseModViewModel> _rows = new(StringComparer.OrdinalIgnoreCase);
 
-	public BrowseViewModel(IModCatalog catalog, IWorkshopApiClient api, Func<IModInstaller> installer, OperationRunner operations, IModInventory inventory, ISettingsService settings, ThumbnailLoader thumbnails, ISetupService setup, IUserPrompter prompter)
+	public BrowseViewModel(IModCatalog catalog, IWorkshopApiClient api, Func<IModInstaller> installer, OperationRunner operations, IModInventory inventory, ISettingsService settings, ThumbnailLoader thumbnails, ISetupService setup, IUserPrompter prompter, ITargetProvider targets)
 	{
+		_targets = targets;
 		_catalog = catalog;
 		_api = api;
 		_installer = installer;
@@ -60,7 +65,7 @@ public sealed partial class BrowseViewModel : ViewModelBase
 			Details?.NotifyCanExecuteChanged();
 
 			// Whatever ran may have installed or removed something, wherever it was started from.
-			if (!_operations.IsRunning && _listings is not null)
+			if (!_operations.IsRunning && _listings is not null && !IsOtherTarget)
 			{
 				_ = LoadAsync(refreshCatalog: false);
 			}
@@ -86,6 +91,23 @@ public sealed partial class BrowseViewModel : ViewModelBase
 
 	[ObservableProperty]
 	public partial BrowseSort? SelectedSort { get; set; }
+
+	// Every game version the workshop has mods for. The picker is only shown when there is a choice to make.
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(HasTargets))]
+	public partial IReadOnlyList<TargetChoice> Targets { get; set; } = [];
+
+	public bool HasTargets => Targets.Count > 1;
+
+	[ObservableProperty]
+	public partial TargetChoice? SelectedTarget { get; set; }
+
+	// Looking at another game version's mods, which can be read about but not installed.
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(OtherTargetText))]
+	public partial bool IsOtherTarget { get; set; }
+
+	public string OtherTargetText => $"You are looking at mods for {SelectedTarget?.Name}. Your game is {Targets.FirstOrDefault(choice => choice.Key == _targets.Current)?.Name ?? _targets.Current}, so these cannot be installed.";
 
 	[ObservableProperty]
 	public partial IReadOnlyList<CategoryFilter> Categories { get; set; } = [new CategoryFilter("All categories", null)];
@@ -133,6 +155,17 @@ public sealed partial class BrowseViewModel : ViewModelBase
 
 	private bool CanStart => !_operations.IsRunning;
 
+	partial void OnSelectedTargetChanged(TargetChoice? value)
+	{
+		if (_settingTargets || value is null)
+		{
+			return;
+		}
+
+		IsOtherTarget = !string.Equals(value.Key, _targets.Current, StringComparison.Ordinal);
+		_ = LoadAsync(refreshCatalog: false);
+	}
+
 	partial void OnSearchTextChanged(string value) => ApplyFilter();
 
 	partial void OnSelectedFilterChanged(BrowseFilter? value) => ApplyFilter();
@@ -147,7 +180,43 @@ public sealed partial class BrowseViewModel : ViewModelBase
 		_settings.Reload();
 		IsGrid = _settings.Get(SettingDefinitions.PreferredBrowseLayout) == BrowseLayout.Grid;
 
-		_ = LoadAsync(refreshCatalog: false);
+		_ = ShowAsync();
+	}
+
+	private async Task ShowAsync()
+	{
+		await LoadTargetsAsync();
+		await LoadAsync(refreshCatalog: false);
+	}
+
+	// Keeps the choice if it is still there, and otherwise goes back to this game's own version, which is what the game being switched to another branch looks like.
+	private async Task LoadTargetsAsync()
+	{
+		try
+		{
+			IReadOnlyList<TargetDto> targets = await _api.GetTargetsAsync();
+			string? wanted = IsOtherTarget ? SelectedTarget?.Key : _targets.Current;
+
+			_settingTargets = true;
+
+			try
+			{
+				Targets = targets.Select(target => new TargetChoice(target.Key, target.Name)).ToList();
+				SelectedTarget = Targets.FirstOrDefault(choice => choice.Key == wanted) ?? Targets.FirstOrDefault(choice => choice.Key == _targets.Current);
+			}
+			finally
+			{
+				_settingTargets = false;
+			}
+
+			IsOtherTarget = SelectedTarget is not null && SelectedTarget.Key != _targets.Current;
+		}
+		catch (Exception ex) when (ex is HttpRequestException or WorkshopApiException or OperationCanceledException)
+		{
+			// An older workshop has no list, or it could not be reached, and either way there is only the one game version to show.
+			Targets = [];
+			IsOtherTarget = false;
+		}
 	}
 
 	[RelayCommand]
@@ -188,14 +257,14 @@ public sealed partial class BrowseViewModel : ViewModelBase
 			dependencies,
 			_thumbnails,
 			(version, versionText) => InstallAsync(mod, version, versionText),
-			() => CanStart,
+			() => CanStart && !IsOtherTarget,
 			CloseDetails,
 			() => InstallAsync(mod, null, mod.Listing.Version.Version, returning: true));
 
 		Details = details;
 
 		// Not awaited, because the command would otherwise stay busy and the mod could not be reopened until the versions arrived.
-		_ = details.LoadVersionsAsync(_api);
+		_ = details.LoadVersionsAsync(_api, IsOtherTarget ? SelectedTarget?.Key : null);
 
 		return Task.CompletedTask;
 	}
@@ -285,7 +354,7 @@ public sealed partial class BrowseViewModel : ViewModelBase
 
 		_rows = listings.ToDictionary(
 			listing => listing.Slug,
-			listing => new BrowseModViewModel(listing, _thumbnails, OpenAsync, mod => InstallAsync(mod, null, mod.Listing.Version.Version), () => CanStart),
+			listing => new BrowseModViewModel(listing, _thumbnails, OpenAsync, mod => InstallAsync(mod, null, mod.Listing.Version.Version), () => CanStart && !IsOtherTarget) { ViewOnly = IsOtherTarget },
 			StringComparer.OrdinalIgnoreCase);
 		_listings = listings;
 
@@ -304,7 +373,10 @@ public sealed partial class BrowseViewModel : ViewModelBase
 
 			try
 			{
-				listings = await _catalog.GetModsAsync(refreshCatalog);
+				// Another game version's mods are fetched on their own and never cached, so they cannot be mistaken for what this game can install.
+				listings = IsOtherTarget && SelectedTarget is not null
+					? (await _api.GetManifestAsync(SelectedTarget.Key)).Mods
+					: await _catalog.GetModsAsync(refreshCatalog);
 			}
 			catch (Exception ex) when (ex is HttpRequestException or WorkshopApiException or OperationCanceledException)
 			{
@@ -322,6 +394,16 @@ public sealed partial class BrowseViewModel : ViewModelBase
 			if (!ReferenceEquals(listings, _listings))
 			{
 				UseListings(listings);
+			}
+
+			if (IsOtherTarget)
+			{
+				// What is installed is for this game, so none of it says anything about these mods.
+				ApplyFilter();
+				Notice = OtherTargetText;
+				HasNotice = true;
+
+				return;
 			}
 
 			// Nothing is adopted here, because the Installed screen does that and a mod that is only found counts as installed anyway.

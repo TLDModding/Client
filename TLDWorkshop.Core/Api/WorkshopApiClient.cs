@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using TLDWorkshop.Core.Models;
@@ -14,32 +14,49 @@ public sealed class WorkshopApiClient : IWorkshopApiClient
 
 	private readonly HttpClient _http;
 
-	// The caller owns the HttpClient and must set its BaseAddress.
-	public WorkshopApiClient(HttpClient http)
+	private readonly ITargetProvider? _targets;
+
+	// The caller owns the HttpClient and must set its BaseAddress. Without a target provider no target is
+	// sent, which makes the server answer for its default.
+	public WorkshopApiClient(HttpClient http, ITargetProvider? targets = null)
 	{
 		_http = http;
+		_targets = targets;
 	}
 
-	public async Task<ManifestDto> GetManifestAsync(CancellationToken cancellationToken = default)
+	// The address with the target in its query string, if there is one to send.
+	private string WithTarget(string path, string? target = null)
 	{
-		ManifestDto? manifest = await GetJsonAsync<ManifestDto>("api/manifest", cancellationToken);
+		target ??= _targets?.Current;
+
+		return target is null ? path : $"{path}?target={Uri.EscapeDataString(target)}";
+	}
+
+	public async Task<IReadOnlyList<TargetDto>> GetTargetsAsync(CancellationToken cancellationToken = default)
+	{
+		return await GetJsonAsync<List<TargetDto>>("api/targets", cancellationToken) ?? [];
+	}
+
+	public async Task<ManifestDto> GetManifestAsync(string? target = null, CancellationToken cancellationToken = default)
+	{
+		ManifestDto? manifest = await GetJsonAsync<ManifestDto>(WithTarget("api/manifest", target), cancellationToken);
 
 		return manifest ?? throw new WorkshopApiException(HttpStatusCode.NotFound, "The manifest endpoint returned nothing.");
 	}
 
 	public Task<ModDetailsDto?> GetModAsync(string slug, CancellationToken cancellationToken = default)
 	{
-		return GetJsonAsync<ModDetailsDto>($"api/mods/{Uri.EscapeDataString(slug)}", cancellationToken);
+		return GetJsonAsync<ModDetailsDto>(WithTarget($"api/mods/{Uri.EscapeDataString(slug)}"), cancellationToken);
 	}
 
-	public Task<ModVersionsDto?> GetModVersionsAsync(string slug, CancellationToken cancellationToken = default)
+	public Task<ModVersionsDto?> GetModVersionsAsync(string slug, string? target = null, CancellationToken cancellationToken = default)
 	{
-		return GetJsonAsync<ModVersionsDto>($"api/mods/{Uri.EscapeDataString(slug)}/versions", cancellationToken);
+		return GetJsonAsync<ModVersionsDto>(WithTarget($"api/mods/{Uri.EscapeDataString(slug)}/versions", target), cancellationToken);
 	}
 
 	public async Task<LoaderPackageInfo?> GetLoaderPackageInfoAsync(LoaderRoot root, CancellationToken cancellationToken = default)
 	{
-		string url = $"api/loader/{root.ToString().ToLowerInvariant()}";
+		string url = WithTarget($"api/loader/{root.ToString().ToLowerInvariant()}");
 
 		// A HEAD request returns the ETag and size without downloading the zip, which is what lets an unchanged package be skipped.
 		using HttpRequestMessage request = new(HttpMethod.Head, url);
