@@ -5,6 +5,7 @@ using TLDWorkshop.Core.Api;
 using TLDWorkshop.Core.Catalog;
 using TLDWorkshop.Core.Diagnostics;
 using TLDWorkshop.Core.Discovery;
+using TLDWorkshop.Core.Game;
 using TLDWorkshop.Core.Install;
 using TLDWorkshop.Core.Models;
 using TLDWorkshop.Core.Settings;
@@ -263,6 +264,14 @@ public sealed partial class InstalledViewModel : ViewModelBase
 		try
 		{
 			package = await Task.Run(() => LocalPackage.ReadAsync(path, workshop));
+
+			// Said now, so the user is not asked to set the game up for a mod that cannot go in it.
+			bool godotInstalled = _targets.Current == GameTargets.Godot;
+
+			if (package.Listing is null && package.IsGodot != godotInstalled)
+			{
+				throw new WrongGameVersionException($"This mod is for the {(godotInstalled ? "Unity" : "Godot")} version of the game, and you have the {(godotInstalled ? "Godot" : "Unity")} version installed.");
+			}
 		}
 		catch (Exception ex)
 		{

@@ -44,7 +44,7 @@ public sealed class ModInventory : IModInventory
 
 				if (adopt)
 				{
-					// Exact matches go first, because one workshop zip can account for several of the dlls.
+					// Exact matches go first, because one workshop zip can account for several of the files.
 					List<DetectedMod> candidates = [.. found, .. (await DescribeLocalAsync(folder, workshop, cancellationToken)).Values];
 
 					if (await AdoptMatchesAsync(candidates, cancellationToken))
@@ -70,18 +70,18 @@ public sealed class ModInventory : IModInventory
 		return new ModInventoryResult { Installed = ReadInstalled(), Local = local, Found = found, FolderUnreadable = unreadable };
 	}
 
-	// A local mod with several dlls is described by the first one the workshop recognises.
+	// A local mod with several files is described by the first one the workshop recognises.
 	private async Task<Dictionary<string, DetectedMod>> DescribeLocalAsync(string folder, IReadOnlyList<ManifestModDto>? workshop, CancellationToken cancellationToken)
 	{
 		Dictionary<string, DetectedMod> described = new(StringComparer.OrdinalIgnoreCase);
 
 		foreach (InstalledMod mod in ReadInstalled().Where(mod => LocalPackage.IsLocal(mod.Slug)))
 		{
-			List<string> dlls = LocalPackage.Dlls(_store, mod.Slug, folder);
+			List<string> files = LocalPackage.LoadedFiles(_store, mod.Slug, folder);
 
-			IReadOnlyList<DetectedMod> mods = await _scanner.DescribeAsync(folder, dlls, workshop, cancellationToken);
+			IReadOnlyList<DetectedMod> mods = await _scanner.DescribeAsync(folder, files, workshop, cancellationToken);
 
-			if ((mods.FirstOrDefault(dll => dll.Listing is not null) ?? mods.FirstOrDefault()) is DetectedMod best)
+			if ((mods.FirstOrDefault(file => file.Listing is not null) ?? mods.FirstOrDefault()) is DetectedMod best)
 			{
 				described[mod.Slug] = best;
 			}
@@ -137,7 +137,7 @@ public sealed class ModInventory : IModInventory
 		return any;
 	}
 
-	// A local mod holding files the workshop's package does not ship stays local, or two records would share the dll.
+	// A local mod holding files the workshop's package does not ship stays local, or two records would share the file.
 	private bool CoversLocalOwners(DetectedMod mod)
 	{
 		HashSet<string> shipped = new(mod.Listing!.Version.File.InstalledFiles(mod.FileName).Select(file => file.Path), StringComparer.OrdinalIgnoreCase);

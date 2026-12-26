@@ -12,7 +12,7 @@ public interface IModsFolderScanner
 		IReadOnlyList<ManifestModDto>? workshop,
 		CancellationToken cancellationToken = default);
 
-	// What can be told about these dlls in the Mods folder, whether or not they are tracked. Each must exist.
+	// What can be told about these files in the Mods folder, whether or not they are tracked. Each must exist.
 	Task<IReadOnlyList<DetectedMod>> DescribeAsync(
 		string modsFolder,
 		IReadOnlyList<string> fileNames,

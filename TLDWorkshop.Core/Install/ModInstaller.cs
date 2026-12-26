@@ -14,9 +14,12 @@ public sealed class ModInstaller : IModInstaller
 	private readonly string _modsFolder;
 	private readonly IGameProcess? _game;
 	private readonly ITargetProvider? _targets;
+	private readonly GodotHookSources? _hooks;
 
-	public ModInstaller(IWorkshopApiClient api, IInstallStore store, IUserPrompter prompter, string modsFolder, IGameProcess? game = null, ITargetProvider? targets = null)
+	public ModInstaller(IWorkshopApiClient api, IInstallStore store, IUserPrompter prompter, string modsFolder, IGameProcess? game = null, ITargetProvider? targets = null, GodotHookSources? hooks = null)
 	{
+		// Only given for the Godot game's mods.
+		_hooks = hooks;
 		_targets = targets;
 		// Left out by the loader installer, because setup has already checked by the time it gets there.
 		_game = game;
@@ -97,8 +100,9 @@ public sealed class ModInstaller : IModInstaller
 			Thumbnail = listing.Thumbnail,
 			Version = listing.Version.Version,
 			PackageType = workshopFile.PackageType,
+			Target = _targets?.Current,
 
-			// When the dll was written is the closest thing to when the user installed it.
+			// When the file was written is the closest thing to when the user installed it.
 			InstalledAt = new DateTimeOffset(File.GetLastWriteTimeUtc(TargetPath(fileName)), TimeSpan.Zero),
 		};
 
@@ -132,7 +136,8 @@ public sealed class ModInstaller : IModInstaller
 			Slug = slug,
 			Name = name ?? stem,
 			Version = version ?? string.Empty,
-			PackageType = PackageType.Dll,
+			PackageType = GodotPackage.IsZip(fileName) ? PackageType.Zip : PackageType.Dll,
+			Target = _targets?.Current,
 			InstalledAt = new DateTimeOffset(File.GetLastWriteTimeUtc(target), TimeSpan.Zero),
 		};
 
@@ -161,9 +166,10 @@ public sealed class ModInstaller : IModInstaller
 			string hash = await FileHasher.Sha256Async(copyPath, cancellationToken);
 			FileDto file = new() { Url = string.Empty, Name = fileName, PackageType = package.PackageType, Size = new FileInfo(copyPath).Length, Sha256 = hash };
 
-			List<PlannedFile> staged = await StageAsync(file, fileName, copyPath, Path.Combine(workFolder, "staged"), cancellationToken);
+			(List<PlannedFile> staged, bool isGodot) = await StageAsync(file, fileName, copyPath, Path.Combine(workFolder, "staged"), cancellationToken);
+			RequireTarget(isGodot);
 
-			if (package.PackageType == PackageType.Zip)
+			if (package.PackageType == PackageType.Zip && !isGodot)
 			{
 				int wrapper = LocalPackage.WrapperLength(staged.Select(f => f.RelativePath))
 					?? throw new InvalidDataException($"No .dll is at the top of '{fileName}'.");
@@ -183,9 +189,10 @@ public sealed class ModInstaller : IModInstaller
 				Version = string.Empty,
 				PackageType = package.PackageType,
 				InstalledAt = DateTimeOffset.UtcNow,
+				Target = _targets?.Current,
 			};
 
-			await CommitAsync(record, staged, [], workFolder, cancellationToken);
+			await CommitAsync(record, staged, [], workFolder, null, cancellationToken);
 
 			return record;
 		}
@@ -302,6 +309,8 @@ public sealed class ModInstaller : IModInstaller
 			PruneEmptyDirectories(target);
 		}
 
+		_hooks?.Rebuild();
+
 		return true;
 	}
 
@@ -332,7 +341,8 @@ public sealed class ModInstaller : IModInstaller
 			string downloadPath = Path.Combine(workFolder, "download", fileName);
 			await _api.DownloadFileAsync(file, downloadPath, progress, cancellationToken);
 
-			List<PlannedFile> staged = await StageAsync(file, fileName, downloadPath, Path.Combine(workFolder, "staged"), cancellationToken);
+			(List<PlannedFile> staged, bool isGodot) = await StageAsync(file, fileName, downloadPath, Path.Combine(workFolder, "staged"), cancellationToken);
+			RequireTarget(isGodot);
 
 			InstalledMod record = new()
 			{
@@ -346,7 +356,7 @@ public sealed class ModInstaller : IModInstaller
 				Target = _targets?.Current,
 			};
 
-			await CommitAsync(record, staged, dependencySlugs, workFolder, cancellationToken);
+			await CommitAsync(record, staged, dependencySlugs, workFolder, progress, cancellationToken);
 
 			return record;
 		}
@@ -361,8 +371,17 @@ public sealed class ModInstaller : IModInstaller
 		List<PlannedFile> staged,
 		IReadOnlyList<string> dependencySlugs,
 		string workFolder,
+		IProgress<DownloadProgress>? progress,
 		CancellationToken cancellationToken)
 	{
+		if (_hooks is not null)
+		{
+			foreach (PlannedFile file in staged)
+			{
+				await _hooks.PrepareAsync(file.StagedPath, progress, cancellationToken);
+			}
+		}
+
 		// All file questions are asked here, before the first write, so Cancel always leaves the Mods folder untouched.
 		InstallPlan plan = await PlanAsync(record.Slug, staged, cancellationToken);
 
@@ -375,6 +394,8 @@ public sealed class ModInstaller : IModInstaller
 			TryDeleteFile(target);
 			PruneEmptyDirectories(target);
 		}
+
+		_hooks?.Rebuild();
 	}
 
 	// A local mod and the workshop's copy of it are the same files under two records. When one takes over every file of the other, the old record goes.
@@ -396,7 +417,20 @@ public sealed class ModInstaller : IModInstaller
 		}
 	}
 
-	private static async Task<List<PlannedFile>> StageAsync(
+	// The loader's own packages are not checked, because they are asked for by game version.
+	private void RequireTarget(bool isGodot)
+	{
+		if (_targets is null || isGodot == (_targets.Current == GameTargets.Godot))
+		{
+			return;
+		}
+
+		throw new WrongGameVersionException(isGodot
+			? "This mod is for the Godot version of the game, and you have the Unity version installed."
+			: "This mod is for the Unity version of the game, and you have the Godot version installed.");
+	}
+
+	private static async Task<(List<PlannedFile> Files, bool IsGodot)> StageAsync(
 		FileDto file,
 		string fileName,
 		string downloadPath,
@@ -408,7 +442,7 @@ public sealed class ModInstaller : IModInstaller
 		if (file.PackageType == PackageType.Dll)
 		{
 			planned.Add(new PlannedFile(fileName, downloadPath, file.Sha256.ToLowerInvariant()));
-			return planned;
+			return (planned, false);
 		}
 
 		Directory.CreateDirectory(stagingFolder);
@@ -417,6 +451,12 @@ public sealed class ModInstaller : IModInstaller
 		HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
 
 		using ZipArchive archive = ZipFile.OpenRead(downloadPath);
+
+		if (GodotPackage.Is(archive.Entries.Select(entry => entry.FullName)))
+		{
+			planned.Add(new PlannedFile(fileName, downloadPath, file.Sha256.ToLowerInvariant()));
+			return (planned, true);
+		}
 
 		foreach (ZipArchiveEntry entry in archive.Entries)
 		{
@@ -454,7 +494,7 @@ public sealed class ModInstaller : IModInstaller
 			throw new InvalidDataException("The archive contains no files.");
 		}
 
-		return planned;
+		return (planned, false);
 	}
 
 	private Task<InstalledMod> InstallVersionAsync(
@@ -560,25 +600,25 @@ public sealed class ModInstaller : IModInstaller
 	{
 		Dictionary<string, ManifestModDto> matches = new(StringComparer.OrdinalIgnoreCase);
 
-		List<(string Slug, List<string> Dlls)> local = _store.GetInstalledMods()
+		List<(string Slug, List<string> Files)> local = _store.GetInstalledMods()
 			.Where(mod => LocalPackage.IsLocal(mod.Slug))
-			.Select(mod => (mod.Slug, LocalPackage.Dlls(_store, mod.Slug, _modsFolder)))
+			.Select(mod => (mod.Slug, LocalPackage.LoadedFiles(_store, mod.Slug, _modsFolder)))
 			.ToList();
 
 		// The workshop is not asked when there is nothing to match.
-		if (local.All(mod => mod.Dlls.Count == 0))
+		if (local.All(mod => mod.Files.Count == 0))
 		{
 			return matches;
 		}
 
 		ManifestDto manifest = await _api.GetManifestAsync(cancellationToken: cancellationToken);
-		ModsFolderScanner scanner = new(_store);
+		ModsFolderScanner scanner = new(_store, () => _targets?.Current == GameTargets.Godot);
 
-		foreach ((string slug, List<string> dlls) in local)
+		foreach ((string slug, List<string> files) in local)
 		{
-			IReadOnlyList<DetectedMod> described = await scanner.DescribeAsync(_modsFolder, dlls, manifest.Mods, cancellationToken);
+			IReadOnlyList<DetectedMod> described = await scanner.DescribeAsync(_modsFolder, files, manifest.Mods, cancellationToken);
 
-			if (described.Select(dll => dll.Listing).FirstOrDefault(listing => listing is not null) is ManifestModDto match)
+			if (described.Select(file => file.Listing).FirstOrDefault(listing => listing is not null) is ManifestModDto match)
 			{
 				matches[slug] = match;
 			}

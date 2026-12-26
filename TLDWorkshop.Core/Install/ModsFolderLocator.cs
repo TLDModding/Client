@@ -18,7 +18,7 @@ public sealed class ModsFolderLocator
 	// Returns null on Linux when the game cannot be found, because the folder is inside the game's Proton prefix.
 	public string? Locate()
 	{
-		// Windows keeps the folder in Documents, so the game only has to be found where the folder depends on it.
-		return _paths.ModsFolder(null) ?? _paths.ModsFolder(_locator.Locate()?.InstallDirectory);
+		// The Unity and Godot games keep their mods in different places, so which one is installed has to be known first.
+		return _paths.ModsFolder(_locator.Locate());
 	}
 }

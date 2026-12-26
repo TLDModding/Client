@@ -5,4 +5,6 @@ namespace TLDWorkshop.Core.Game;
 public static class GameTargets
 {
 	public const string UnityStable = "unity-stable";
+
+	public const string Godot = "godot";
 }

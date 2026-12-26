@@ -1,4 +1,5 @@
 using TLDWorkshop.Core.Api;
+using TLDWorkshop.Core.Game;
 using TLDWorkshop.Core.Models;
 
 namespace TLDWorkshop.Core.Install;
@@ -13,17 +14,19 @@ public sealed class LoaderInstaller : ILoaderInstaller
 
 	private readonly IWorkshopApiClient _api;
 	private readonly IInstallStore _store;
+	private readonly string _target;
 	private readonly Dictionary<LoaderRoot, string> _folders;
 	private readonly Dictionary<LoaderRoot, ModInstaller> _installers;
 
-	public LoaderInstaller(IWorkshopApiClient api, IInstallStore store, IUserPrompter prompter, string gameFolder, string modsFolder)
+	public LoaderInstaller(IWorkshopApiClient api, IInstallStore store, IUserPrompter prompter, string target, string loaderFolder, string modsFolder)
 	{
 		_api = api;
 		_store = store;
+		_target = target;
 
 		_folders = new Dictionary<LoaderRoot, string>
 		{
-			[LoaderRoot.Game] = Path.TrimEndingDirectorySeparator(Path.GetFullPath(gameFolder)),
+			[LoaderRoot.Game] = Path.TrimEndingDirectorySeparator(Path.GetFullPath(loaderFolder)),
 			[LoaderRoot.Mods] = Path.TrimEndingDirectorySeparator(Path.GetFullPath(modsFolder)),
 		};
 
@@ -101,9 +104,14 @@ public sealed class LoaderInstaller : ILoaderInstaller
 		return false;
 	}
 
-	private static string Describe(LoaderRoot root)
+	private string Describe(LoaderRoot root)
 	{
-		return root == LoaderRoot.Game ? "game folder" : "mods folder";
+		if (root == LoaderRoot.Mods)
+		{
+			return "mods folder";
+		}
+
+		return _target == GameTargets.Godot ? "loader folder" : "game folder";
 	}
 
 	private static List<string> ChangedSlugs(List<LoaderRootResult> results)

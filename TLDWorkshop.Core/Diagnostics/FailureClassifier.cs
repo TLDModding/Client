@@ -31,6 +31,7 @@ public static class FailureClassifier
 			SetupPartialException or PartialInstallException => Expected(PartialInstall, exception.Message),
 			InstallCancelledException or UninstallCancelledException or SetupCancelledException => Expected(General, exception.Message),
 			ModNotFoundException or DependencyResolutionException => Expected(General, exception.Message),
+			WrongGameVersionException or HookSourcesException => Expected(General, exception.Message),
 			InvalidLinkException => Expected(InvalidLink, exception.Message),
 			LinkRelayException => Expected(General, exception.Message),
 			GameRunningException => Expected(General, exception.Message),

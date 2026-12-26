@@ -12,8 +12,12 @@ public sealed class ModsFolderScanner : IModsFolderScanner
 	// The screen scans every time it is shown, and the mods folder can hold files of tens of megabytes, so a file is only hashed again once it has changed.
 	private readonly ConcurrentDictionary<string, CachedHash> _hashes = new(StringComparer.OrdinalIgnoreCase);
 
-	public ModsFolderScanner(IInstallStore store)
+	private readonly Func<bool> _isGodot;
+
+	// The Godot loader takes zips where the Unity one takes dlls.
+	public ModsFolderScanner(IInstallStore store, Func<bool> isGodot)
 	{
+		_isGodot = isGodot;
 		_store = store;
 	}
 
@@ -31,9 +35,9 @@ public sealed class ModsFolderScanner : IModsFolderScanner
 
 		// The folder is what decides what exists, because the manifest is only written when the loader runs and so lags behind a mod that was just copied in.
 		// Only the top level is looked at, because that is where the loader looks, and an extracted zip keeps its own folders beside its dll.
-		List<string> files = Directory.EnumerateFiles(modsFolder, "*.dll", SearchOption.TopDirectoryOnly)
+		List<string> files = Directory.EnumerateFiles(modsFolder, _isGodot() ? "*.zip" : "*.dll", SearchOption.TopDirectoryOnly)
+			.Where(path => !owned.Contains(Path.GetFileName(path)) && (!GodotPackage.IsZip(path) || GodotPackage.ReadInfo(path) is not null))
 			.Select(path => Path.GetFileName(path))
-			.Where(name => !owned.Contains(name))
 			.Order(StringComparer.OrdinalIgnoreCase)
 			.ToList();
 
@@ -61,7 +65,11 @@ public sealed class ModsFolderScanner : IModsFolderScanner
 
 			loaderEntries.TryGetValue(fileName, out LoaderManifestEntry? entry);
 
-			ManifestModDto? listing = workshop is null ? null : FindListing(fileName, entry, workshop);
+			GodotModInfo? godot = GodotPackage.IsZip(fileName) ? GodotPackage.ReadInfo(Path.Combine(modsFolder, fileName)) : null;
+
+			ManifestModDto? listing = workshop is null ? null
+				: godot is not null ? FindGodotListing(godot.Id, workshop)
+				: FindListing(fileName, entry, workshop);
 			DetectedModMatch match = listing is null
 				? DetectedModMatch.NotInWorkshop
 				: await CompareAsync(modsFolder, fileName, listing, cancellationToken);
@@ -69,9 +77,9 @@ public sealed class ModsFolderScanner : IModsFolderScanner
 			detected.Add(new DetectedMod
 			{
 				FileName = fileName,
-				Name = entry?.Name,
-				Author = entry?.Author,
-				Version = entry?.Version,
+				Name = godot?.Name ?? entry?.Name,
+				Author = godot?.Author ?? entry?.Author,
+				Version = godot?.Version ?? entry?.Version,
 				Listing = listing,
 				Match = match,
 			});
@@ -94,6 +102,17 @@ public sealed class ModsFolderScanner : IModsFolderScanner
 		}
 
 		return owned;
+	}
+
+	// The loader knows a mod by its folder in the zip, so the zip's own name does not matter.
+	private static ManifestModDto? FindGodotListing(string id, IReadOnlyList<ManifestModDto> workshop)
+	{
+		List<ManifestModDto> matches = workshop
+			.Where(listing => listing.Version.File.Contents is { } contents && GodotPackage.FindId(contents.Select(file => file.Path)) == id)
+			.Take(2)
+			.ToList();
+
+		return matches.Count == 1 ? matches[0] : null;
 	}
 
 	// The mod's own file name is the strongest clue, then where the old workshop got it from, then its name. A clue that points at more than one mod is skipped rather than guessed at.

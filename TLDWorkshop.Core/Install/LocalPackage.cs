@@ -18,18 +18,24 @@ public sealed record LocalPackage
 	// Set when the file is byte for byte a workshop mod's current package, which is then installed as that mod.
 	public ManifestModDto? Listing { get; init; }
 
+	// Whether it is for the Godot game rather than the Unity one.
+	public bool IsGodot { get; init; }
+
 	public string Slug => SlugFor(Name);
 
 	internal static string SlugFor(string name) => SlugPrefix + name;
 
 	public static bool IsLocal(string slug) => slug.StartsWith(SlugPrefix, StringComparison.OrdinalIgnoreCase);
 
-	// The tracked dlls the loader would load, which are what a local mod can be recognised by.
-	internal static List<string> Dlls(IInstallStore store, string slug, string modsFolder)
+	// The tracked files the loader would load, which are what a local mod can be recognised by.
+	internal static List<string> LoadedFiles(IInstallStore store, string slug, string modsFolder)
 	{
-		return store.GetFiles(slug)
-			.Select(file => file.Path)
-			.Where(path => !path.Contains('/') && path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && File.Exists(System.IO.Path.Combine(modsFolder, path)))
+		List<string> paths = store.GetFiles(slug).Select(file => file.Path).ToList();
+
+		return paths
+			.Where(path => !path.Contains('/') && File.Exists(System.IO.Path.Combine(modsFolder, path)))
+			// A Godot mod is one zip. A zip among other files is only something a Unity mod brought with it.
+			.Where(path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || (paths.Count == 1 && GodotPackage.IsZip(path)))
 			.ToList();
 	}
 
@@ -59,6 +65,8 @@ public sealed record LocalPackage
 		ManifestModDto? listing = workshop?.FirstOrDefault(mod =>
 			mod.Version.File.PackageType == type && string.Equals(mod.Version.File.Sha256, hash, StringComparison.OrdinalIgnoreCase));
 
+		bool isGodot = false;
+
 		if (listing is null && type == PackageType.Zip)
 		{
 			using ZipArchive archive = ZipFile.OpenRead(path);
@@ -68,7 +76,14 @@ public sealed record LocalPackage
 				.Select(entry => entry.FullName.Replace('\\', '/'))
 				.ToList();
 
-			if (WrapperLength(entries) is null)
+			isGodot = GodotPackage.Is(entries);
+
+			if (!isGodot && GodotPackage.IsWrapped(entries))
+			{
+				throw new InvalidDataException($"'{fileName}' has its mods-unpacked folder inside another folder. It has to be at the top of the zip.");
+			}
+
+			if (!isGodot && WrapperLength(entries) is null)
 			{
 				throw new InvalidDataException($"Could not tell how '{fileName}' should be installed, because no .dll is at the top of it. Extract it into your Mods folder by hand.");
 			}
@@ -80,6 +95,7 @@ public sealed record LocalPackage
 			Name = System.IO.Path.GetFileNameWithoutExtension(path),
 			PackageType = type,
 			Listing = listing,
+			IsGodot = isGodot,
 		};
 	}
 

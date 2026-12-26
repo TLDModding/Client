@@ -8,7 +8,7 @@ public enum GameBranch
 
 public static class GameBranchExtensions
 {
-	// What to show a person. Named for the engine, because the Godot game will not be a Steam branch of this one.
+	// What to show a person about a Unity install. GameInstall.VersionName covers the Godot game as well.
 	public static string DisplayName(this GameBranch branch) => branch switch
 	{
 		GameBranch.Stable => "Unity stable",

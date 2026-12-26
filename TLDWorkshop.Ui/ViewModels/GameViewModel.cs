@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using TLDWorkshop.Core.Api;
 using TLDWorkshop.Core.Diagnostics;
 using TLDWorkshop.Core.Install;
+using TLDWorkshop.Core.Models;
 using TLDWorkshop.Core.Setup;
 using TLDWorkshop.Ui.Dialogs;
 using TLDWorkshop.Ui.Services;
@@ -194,11 +195,11 @@ public sealed partial class GameViewModel : ViewModelBase
 	{
 		_loaderInstalled = status.LoaderInstalled;
 		GameFolder = status.Game?.InstallDirectory ?? "Not found";
-		Branch = status.Game?.Branch.DisplayName() ?? "Unknown";
+		Branch = status.Game?.VersionName ?? "Unknown";
 		LoaderText = status.LoaderInstalled ? "Installed" : "Not installed";
 
 		Problems = status.LoaderProblems
-			.Select(problem => $"{problem.Path} is {(problem.Kind == LoaderFileProblemKind.Missing ? "missing" : "changed")} ({problem.Root.ToString().ToLowerInvariant()} folder)")
+			.Select(problem => $"{problem.Path} is {(problem.Kind == LoaderFileProblemKind.Missing ? "missing" : "changed")} ({(problem.Root == LoaderRoot.Mods ? "mods" : status.Game?.Engine == GameEngine.Godot ? "loader" : "game")} folder)")
 			.ToList();
 		HasProblems = Problems.Count > 0;
 

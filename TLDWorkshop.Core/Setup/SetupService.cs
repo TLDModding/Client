@@ -9,6 +9,7 @@ public sealed class SetupService : ISetupService
 {
 	private const string PatchingLabel = "Patching the game";
 	private const string UnpatchingLabel = "Unpatching the game";
+	private const string HooksLabel = "Reading the game's scripts";
 
 	private readonly IInstallStore _store;
 	private readonly IUserPrompter _prompter;
@@ -16,13 +17,14 @@ public sealed class SetupService : ISetupService
 	private readonly IGamePatchInspector _inspector;
 	private readonly IGamePatcher _patcher;
 	private readonly ISettingsService _settings;
-	private readonly Func<string, ILoaderInstaller> _loaderFactory;
+	private readonly Func<GameInstall, ILoaderInstaller> _loaderFactory;
 	private readonly IGameProcess _gameProcess;
+	private readonly Func<GameInstall, GodotHookSources?> _hooksFactory;
 
 	// Two operations editing the same game at once could leave it half changed, so a second caller is turned away instead of queued.
 	private readonly SemaphoreSlim _gate = new(1, 1);
 
-	// The factory takes the game folder, so the loader is always installed into the same game that is being patched.
+	// The factory takes the game, so the loader is always installed into the same game that is being patched.
 	public SetupService(
 		IInstallStore store,
 		IUserPrompter prompter,
@@ -30,9 +32,11 @@ public sealed class SetupService : ISetupService
 		IGamePatchInspector inspector,
 		IGamePatcher patcher,
 		ISettingsService settings,
-		Func<string, ILoaderInstaller> loaderFactory,
-		IGameProcess gameProcess)
+		Func<GameInstall, ILoaderInstaller> loaderFactory,
+		IGameProcess gameProcess,
+		Func<GameInstall, GodotHookSources?> hooksFactory)
 	{
+		_hooksFactory = hooksFactory;
 		_gameProcess = gameProcess;
 		_store = store;
 		_prompter = prompter;
@@ -58,12 +62,20 @@ public sealed class SetupService : ISetupService
 
 		// With nothing installed there are no tracked files to compare, so the hashing is skipped.
 		IReadOnlyList<LoaderFileProblem> problems = loaderInstalled
-			? await _loaderFactory(game.InstallDirectory).VerifyAsync(cancellationToken)
+			? await _loaderFactory(game).VerifyAsync(cancellationToken)
 			: Array.Empty<LoaderFileProblem>();
+
+		SetupState state = DetermineState(game, patch, loaderInstalled, problems, record);
+
+		// Its patch is outside the game folder and survives a game update, but what its mods took from the game does not.
+		if (state == SetupState.Ready && _hooksFactory(game)?.NeedsUpdate() == true)
+		{
+			state = SetupState.NeedsRepatch;
+		}
 
 		return new SetupStatus
 		{
-			State = DetermineState(game, patch, loaderInstalled, problems, record),
+			State = state,
 			Game = game,
 			Patch = patch,
 			LastPatch = record,
@@ -81,7 +93,7 @@ public sealed class SetupService : ISetupService
 			return false;
 		}
 
-		return await _loaderFactory(game.InstallDirectory).IsUpdateAvailableAsync(cancellationToken);
+		return await _loaderFactory(game).IsUpdateAvailableAsync(cancellationToken);
 	}
 
 	public Task<SetupStatus> SetUpAsync(IProgress<OperationProgress>? progress = null, CancellationToken cancellationToken = default)
@@ -191,8 +203,10 @@ public sealed class SetupService : ISetupService
 		GameInstall game = RequireGame();
 		bool needsPatch = InspectForPatching(game).State != PatchState.Patched;
 
-		ILoaderInstaller loader = _loaderFactory(game.InstallDirectory);
-		int stepCount = loader.StepCount + (needsPatch ? 1 : 0);
+		ILoaderInstaller loader = _loaderFactory(game);
+		GodotHookSources? hooks = HooksToUpdate(game);
+		int patchStep = loader.StepCount + 1;
+		int stepCount = loader.StepCount + (needsPatch ? 1 : 0) + (hooks is null ? 0 : 1);
 		OffsetProgress? loaderProgress = OffsetProgress.Create(progress, 0, stepCount);
 
 		LoaderInstallResult result = repair
@@ -203,21 +217,48 @@ public sealed class SetupService : ISetupService
 		{
 			bool loaderChanged = result.Roots.Any(root => root.Outcome is LoaderRootOutcome.Installed or LoaderRootOutcome.Updated or LoaderRootOutcome.Removed);
 
-			await PatchAsync(game, loaderChanged ? "installing the loader" : null, stepCount, stepCount, progress, cancellationToken);
+			await PatchAsync(game, loaderChanged ? "installing the loader" : null, patchStep, stepCount, progress, cancellationToken);
 		}
 
 		RecordPatch(game, applied: needsPatch);
+
+		if (hooks is not null)
+		{
+			await UpdateHooksAsync(hooks, stepCount, stepCount, progress, cancellationToken);
+		}
+	}
+
+	private GodotHookSources? HooksToUpdate(GameInstall game)
+	{
+		return _hooksFactory(game) is GodotHookSources hooks && hooks.NeedsUpdate() ? hooks : null;
+	}
+
+	private static async Task UpdateHooksAsync(GodotHookSources hooks, int step, int stepCount, IProgress<OperationProgress>? progress, CancellationToken cancellationToken)
+	{
+		try
+		{
+			await hooks.UpdateAsync(StepProgress.Start(progress, HooksLabel, step, stepCount), cancellationToken);
+		}
+		catch (Exception ex) when (ex is not OperationCanceledException)
+		{
+			// The loader works without them, and only the mods that hook the game's scripts are held back.
+			throw new SetupPartialException(HooksLabel, "setting up the loader", ReasonFor(ex), ex);
+		}
 	}
 
 	private async Task RepatchCoreAsync(IProgress<OperationProgress>? progress, CancellationToken cancellationToken)
 	{
 		GameInstall game = RequireGame();
 		bool needsPatch = InspectForPatching(game).State != PatchState.Patched;
+		GodotHookSources? hooks = HooksToUpdate(game);
 
 		if (needsPatch)
-			await PatchAsync(game, null, 1, 1, progress, cancellationToken);
+			await PatchAsync(game, null, 1, hooks is null ? 1 : 2, progress, cancellationToken);
 
 		RecordPatch(game, applied: needsPatch);
+
+		if (hooks is not null)
+			await UpdateHooksAsync(hooks, needsPatch ? 2 : 1, needsPatch ? 2 : 1, progress, cancellationToken);
 	}
 
 	private async Task RemoveCoreAsync(IProgress<OperationProgress>? progress, CancellationToken cancellationToken)
@@ -225,9 +266,11 @@ public sealed class SetupService : ISetupService
 		GameInstall game = RequireGame();
 
 		// Anything that is patched can be unpatched, even on the beta branch or on a game where some other target has gone missing.
-		bool needsUnpatch = _inspector.Inspect(game).Targets.Any(target => target.IsPatched);
+		// The targets are looked at as well as the state, because a Unity game missing one of them only counts as incompatible.
+		PatchReport report = _inspector.Inspect(game);
+		bool needsUnpatch = report.State is PatchState.Patched or PatchState.PartiallyPatched || report.Targets.Any(target => target.IsPatched);
 
-		ILoaderInstaller loader = _loaderFactory(game.InstallDirectory);
+		ILoaderInstaller loader = _loaderFactory(game);
 		int stepCount = loader.StepCount + (needsUnpatch ? 1 : 0);
 
 		if (needsUnpatch)
@@ -243,6 +286,7 @@ public sealed class SetupService : ISetupService
 		try
 		{
 			await loader.UninstallAsync(OffsetProgress.Create(progress, needsUnpatch ? 1 : 0, stepCount), cancellationToken);
+			_hooksFactory(game)?.Clear();
 		}
 		catch (Exception ex) when (needsUnpatch && ex is not OperationCanceledException)
 		{

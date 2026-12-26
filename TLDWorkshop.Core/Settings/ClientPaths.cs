@@ -1,3 +1,5 @@
+using TLDWorkshop.Core.Game;
+
 namespace TLDWorkshop.Core.Settings;
 
 // Where the client keeps its own files. None of these are settings, because users are not expected to move them.
@@ -12,9 +14,22 @@ public sealed class ClientPaths
 
 	public string DataFolder { get; }
 
+	// Where Windows programs keep their settings, which is where the Godot game's own folder is.
+	public string RoamingFolder { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+	// Unity's, which keeps its old name because it is from before there was more than one game version.
 	public string StateDatabase => Path.Combine(DataFolder, "state.db");
 
+	// Each game version has its own records, so the same mod can be installed for both.
+	public string StateDatabaseFor(string target)
+	{
+		return target == GameTargets.UnityStable ? StateDatabase : Path.Combine(DataFolder, $"state-{target}.db");
+	}
+
 	public string BackupFolder => Path.Combine(DataFolder, "backups");
+
+	// Programs the client downloads for itself.
+	public string ToolsFolder => Path.Combine(DataFolder, "tools");
 
 	public string SettingsFile => Path.Combine(DataFolder, "settings.json");
 
@@ -43,19 +58,46 @@ public sealed class ClientPaths
 		Directory.CreateDirectory(DataFolder);
 	}
 
-	// Returns null on Linux when no game folder is given, because the folder is inside the game's Proton prefix and that is found from the game.
-	public string? ModsFolder(string? gameInstallDirectory)
+	// The Godot game's folder for saves and settings, which it calls user://.
+	public string GodotUserFolder(string gameInstallDirectory)
 	{
+		if (OperatingSystem.IsWindows())
+		{
+			return Path.Combine(RoamingFolder, "TLD");
+		}
+
+		return Path.Combine(
+			ProtonUserFolder(gameInstallDirectory) ?? throw new DirectoryNotFoundException($"'{gameInstallDirectory}' is not inside a Steam library."),
+			"AppData", "Roaming", "TLD");
+	}
+
+	// Where the loader's own files go. For Unity that is the game itself.
+	public string LoaderFolder(GameInstall game)
+	{
+		return game.Engine == GameEngine.Godot ? Path.Combine(GodotUserFolder(game.InstallDirectory), "modloader") : game.InstallDirectory;
+	}
+
+	// Returns null on Linux when no game is given, because the folder is inside the game's Proton prefix and that is found from the game.
+	// On Windows, no game means Unity's folder.
+	public string? ModsFolder(GameInstall? game)
+	{
+		if (game?.Engine == GameEngine.Godot)
+		{
+			return Path.Combine(GodotUserFolder(game.InstallDirectory), "mods");
+		}
+
 		if (OperatingSystem.IsWindows())
 		{
 			return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "TheLongDrive", "Mods");
 		}
 
-		if (gameInstallDirectory is null)
-		{
-			return null;
-		}
+		string? user = game is null ? null : ProtonUserFolder(game.InstallDirectory);
 
+		return user is null ? null : Path.Combine(user, "Documents", "TheLongDrive", "Mods");
+	}
+
+	private static string? ProtonUserFolder(string gameInstallDirectory)
+	{
 		// The game folder is <library>/steamapps/common/<game>, and its Proton prefix is in compatdata beside common.
 		string? commonDirectory = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(gameInstallDirectory)));
 		string? steamApps = commonDirectory is null ? null : Path.GetDirectoryName(commonDirectory);
@@ -65,6 +107,6 @@ public sealed class ClientPaths
 			return null;
 		}
 
-		return Path.Combine(steamApps, "compatdata", GameAppId, "pfx", "drive_c", "users", "steamuser", "Documents", "TheLongDrive", "Mods");
+		return Path.Combine(steamApps, "compatdata", GameAppId, "pfx", "drive_c", "users", "steamuser");
 	}
 }

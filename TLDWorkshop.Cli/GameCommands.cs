@@ -129,8 +129,8 @@ internal static class GameCommands
 		string build = status.Game.BuildId is null ? string.Empty : $" (build {status.Game.BuildId})";
 
 		Console.WriteLine($"Game:    {status.Game.InstallDirectory}");
-		Console.WriteLine($"Branch:  {status.Game.Branch.DisplayName()}{build}");
-		Console.WriteLine($"Loader:  {(status.LoaderInstalled ? "Installed" : "Not installed")}, {(status.Patch?.LoaderPresent == true ? "TLDLoader.dll present" : "TLDLoader.dll missing")}");
+		Console.WriteLine($"Version: {status.Game.VersionName}{build}");
+		Console.WriteLine($"Loader:  {(status.LoaderInstalled ? "Installed" : "Not installed")}, {(status.Patch?.LoaderPresent == true ? "main file present" : "main file missing")}");
 
 		foreach (LoaderFileProblem problem in status.LoaderProblems)
 		{

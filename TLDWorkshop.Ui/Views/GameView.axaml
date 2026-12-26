@@ -23,7 +23,7 @@
             <TextBlock Grid.Row="0" Grid.Column="0" Classes="subtle" Text="Game folder" Margin="0,3" />
             <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding GameFolder}" TextWrapping="Wrap" Margin="0,3" />
 
-            <TextBlock Grid.Row="1" Grid.Column="0" Classes="subtle" Text="Branch" Margin="0,3" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Classes="subtle" Text="Game version" Margin="0,3" />
             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Branch}" Margin="0,3" />
 
             <TextBlock Grid.Row="2" Grid.Column="0" Classes="subtle" Text="Mod loader" Margin="0,3" />

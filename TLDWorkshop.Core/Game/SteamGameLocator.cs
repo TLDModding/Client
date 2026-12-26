@@ -145,11 +145,14 @@ public sealed class SteamGameLocator : IGameLocator
 
 	private static GameInstall CreateInstall(string gameDirectory, VdfNode? appState)
 	{
+		GameEngine engine = GameEngineDetector.Detect(gameDirectory, ExecutableFileName);
+
 		return new GameInstall
 		{
 			InstallDirectory = gameDirectory,
+			Engine = engine,
 			// Beta is the case that has to be detected, so a folder with no manifest to read is assumed to be stable.
-			Branch = appState is null ? GameBranch.Stable : DetectBranch(appState),
+			Branch = appState is null || engine == GameEngine.Godot ? GameBranch.Stable : DetectBranch(appState),
 			BuildId = appState?.Child("buildid")?.Value,
 		};
 	}

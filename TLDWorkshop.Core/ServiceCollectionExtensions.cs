@@ -29,20 +29,32 @@ public static class ServiceCollectionExtensions
 			provider.GetRequiredService<ITargetProvider>()));
 		services.AddSingleton<IThumbnailCache>(provider => new ThumbnailCache(provider.GetRequiredService<IWorkshopApiClient>(), paths));
 
-		services.AddSingleton<IInstallStore>(_ =>
+		services.AddSingleton<IInstallStore>(provider => new TargetInstallStore(provider.GetRequiredService<ITargetProvider>(), target =>
 		{
 			paths.EnsureDataFolder();
 
-			return new SqliteInstallStore(paths.StateDatabase);
-		});
+			return new SqliteInstallStore(paths.StateDatabaseFor(target));
+		}));
 
 		services.AddSingleton<ISettingsService>(_ => new SettingsService(new JsonSettingsStore(paths.SettingsFile)));
 
 		services.AddSingleton<IGameLocator, SteamGameLocator>();
 		services.AddSingleton<IGameProcess, GameProcess>();
-		services.AddSingleton<IGamePatchInspector, GamePatchInspector>();
+
+		services.AddSingleton(_ =>
+		{
+			GamePatchInspector unityInspector = new();
+
+			return new EnginePatcher(unityInspector, new GamePatcher(unityInspector, paths.BackupFolder), new GodotPatcher(paths));
+		});
+		services.AddSingleton<IGamePatchInspector>(provider => provider.GetRequiredService<EnginePatcher>());
+		services.AddSingleton<IGamePatcher>(provider => provider.GetRequiredService<EnginePatcher>());
+
+		services.AddSingleton<GdreTool>();
 		services.AddSingleton<ModsFolderLocator>();
-		services.AddSingleton<IModsFolderScanner>(provider => new ModsFolderScanner(provider.GetRequiredService<IInstallStore>()));
+		services.AddSingleton<IModsFolderScanner>(provider => new ModsFolderScanner(
+			provider.GetRequiredService<IInstallStore>(),
+			() => provider.GetRequiredService<ITargetProvider>().Current == GameTargets.Godot));
 
 		services.AddSingleton<IModInventory>(provider => new ModInventory(
 			provider.GetRequiredService<IInstallStore>(),
@@ -50,16 +62,21 @@ public static class ServiceCollectionExtensions
 			provider.GetRequiredService<ModsFolderLocator>(),
 			() => provider.GetRequiredService<IModInstaller>()));
 
-		services.AddSingleton<IGamePatcher>(provider => new GamePatcher(provider.GetRequiredService<IGamePatchInspector>(), paths.BackupFolder));
-
 		// Resolving this is what needs the game on Linux, so commands that never install anything can run without it.
-		services.AddSingleton<IModInstaller>(provider => new ModInstaller(
-			provider.GetRequiredService<IWorkshopApiClient>(),
-			provider.GetRequiredService<IInstallStore>(),
-			provider.GetRequiredService<IUserPrompter>(),
-			RequireModsFolder(paths, provider.GetRequiredService<IGameLocator>().Locate()?.InstallDirectory),
-			provider.GetRequiredService<IGameProcess>(),
-			provider.GetRequiredService<ITargetProvider>()));
+		// A new one each time, because the folder it installs to changes when Steam switches between the Unity and Godot games.
+		services.AddTransient<IModInstaller>(provider =>
+		{
+			GameInstall? game = provider.GetRequiredService<IGameLocator>().Locate();
+
+			return new ModInstaller(
+				provider.GetRequiredService<IWorkshopApiClient>(),
+				provider.GetRequiredService<IInstallStore>(),
+				provider.GetRequiredService<IUserPrompter>(),
+				RequireModsFolder(paths, game),
+				provider.GetRequiredService<IGameProcess>(),
+				provider.GetRequiredService<ITargetProvider>(),
+				HookSourcesFor(game, provider.GetRequiredService<GdreTool>(), paths));
+		});
 
 		services.AddSingleton<ISetupService>(provider =>
 		{
@@ -74,8 +91,9 @@ public static class ServiceCollectionExtensions
 				provider.GetRequiredService<IGamePatchInspector>(),
 				provider.GetRequiredService<IGamePatcher>(),
 				provider.GetRequiredService<ISettingsService>(),
-				gameFolder => new LoaderInstaller(api, store, prompter, gameFolder, RequireModsFolder(paths, gameFolder)),
-				provider.GetRequiredService<IGameProcess>());
+				game => new LoaderInstaller(api, store, prompter, game.TargetKey, paths.LoaderFolder(game), RequireModsFolder(paths, game)),
+				provider.GetRequiredService<IGameProcess>(),
+				game => HookSourcesFor(game, provider.GetRequiredService<GdreTool>(), paths));
 		});
 
 		services.AddSingleton<ILinkRelay>(_ => new LinkRelay(paths));
@@ -93,9 +111,14 @@ public static class ServiceCollectionExtensions
 		return services;
 	}
 
-	private static string RequireModsFolder(ClientPaths paths, string? gameDirectory)
+	private static GodotHookSources? HookSourcesFor(GameInstall? game, GdreTool gdre, ClientPaths paths)
 	{
-		return paths.ModsFolder(gameDirectory)
+		return game?.Engine == GameEngine.Godot ? new GodotHookSources(gdre, paths, game) : null;
+	}
+
+	private static string RequireModsFolder(ClientPaths paths, GameInstall? game)
+	{
+		return paths.ModsFolder(game)
 			?? throw new SetupBlockedException(SetupState.GameNotFound, "Could not find The Long Drive in any Steam library, and its mods folder cannot be worked out without it.");
 	}
 }
